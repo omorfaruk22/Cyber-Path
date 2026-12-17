@@ -1,0 +1,19 @@
+'use client';
+import React,{createContext,useContext,useEffect,useMemo,useState} from 'react';
+type Note={id:string;title:string;body:string;lesson?:string;updated:string};
+type State={completed:string[];bookmarks:string[];notes:Note[];recent:string[];quizScores:number[];projects:string[];labs:string[];goal:number;xp:number;dark:boolean;language:string;activity:number[];history:Record<string,number>;todayMinutes:number;todayKey:string};
+type ContextValue=State&{ready:boolean;complete:(id:string)=>void;bookmark:(id:string)=>void;saveNote:(note:Note)=>void;deleteNote:(id:string)=>void;visited:(id:string)=>void;finishQuiz:(score:number)=>void;finishProject:(id:string)=>void;finishLab:(id:string)=>void;setGoal:(n:number)=>void;toggleTheme:()=>void;setLanguage:(s:string)=>void;reset:()=>void;importData:(raw:string)=>boolean;exportData:()=>void};
+const empty:State={completed:[],bookmarks:[],notes:[],recent:[],quizScores:[],projects:[],labs:[],goal:30,xp:0,dark:false,language:'English',activity:Array(7).fill(0),history:{},todayMinutes:0,todayKey:''};
+const today=()=>new Date().toLocaleDateString('en-CA');
+const C=createContext<ContextValue|null>(null);
+export function LearningProvider({children}:{children:React.ReactNode}){const [s,setS]=useState<State>(empty);const [ready,setReady]=useState(false);
+useEffect(()=>{try{const raw=localStorage.getItem('cyberpath-state-v1');if(raw){const saved={...empty,...JSON.parse(raw)} as State;const key=today();setS({...saved,todayKey:key,todayMinutes:saved.todayKey===key?saved.todayMinutes:0});}else setS({...empty,todayKey:today()})}catch{setS({...empty,todayKey:today()})}setReady(true)},[]);
+useEffect(()=>{if(ready){localStorage.setItem('cyberpath-state-v1',JSON.stringify(s));document.documentElement.classList.toggle('dark',s.dark)}},[s,ready]);
+const value=useMemo<ContextValue>(()=>({...s,ready,
+complete:id=>setS(x=>{const has=x.completed.includes(id);const key=today();const day=(new Date().getDay()+6)%7;const history={...x.history,[key]:Math.max(0,(x.history[key]||0)+(has?-8:8))};if(history[key]===0)delete history[key];return {...x,completed:has?x.completed.filter(a=>a!==id):[...x.completed,id],xp:Math.max(0,x.xp+(has?-15:15)),activity:x.activity.map((v,i)=>i===day?Math.max(0,v+(has?-1:1)):v),history,todayKey:key,todayMinutes:Math.max(0,(x.todayKey===key?x.todayMinutes:0)+(has?-8:8))}}),
+bookmark:id=>setS(x=>({...x,bookmarks:x.bookmarks.includes(id)?x.bookmarks.filter(a=>a!==id):[...x.bookmarks,id]})),
+saveNote:n=>setS(x=>({...x,notes:[n,...x.notes.filter(a=>a.id!==n.id)]})),deleteNote:id=>setS(x=>({...x,notes:x.notes.filter(n=>n.id!==id)})),
+visited:id=>setS(x=>{if(x.recent[0]===id)return x;return {...x,recent:[id,...x.recent.filter(a=>a!==id)].slice(0,6)}}),finishQuiz:score=>setS(x=>({...x,quizScores:[score,...x.quizScores].slice(0,50),xp:x.xp+Math.round(score/10)})),finishProject:id=>setS(x=>x.projects.includes(id)?x:{...x,projects:[...x.projects,id],xp:x.xp+50}),finishLab:id=>setS(x=>x.labs.includes(id)?x:{...x,labs:[...x.labs,id],xp:x.xp+25}),setGoal:n=>setS(x=>({...x,goal:n})),toggleTheme:()=>setS(x=>({...x,dark:!x.dark})),setLanguage:language=>setS(x=>({...x,language})),reset:()=>{setS(empty);localStorage.removeItem('cyberpath-state-v1')},
+importData:raw=>{try{const obj=JSON.parse(raw);if(!obj||typeof obj!=='object')return false;setS({...empty,...obj});return true}catch{return false}},exportData:()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(s,null,2)],{type:'application/json'}));a.download='cyberpath-progress.json';a.click();URL.revokeObjectURL(a.href)}
+}),[s,ready]);return <C.Provider value={value}>{children}</C.Provider>}
+export function useLearning(){const x=useContext(C);if(!x)throw new Error('LearningProvider missing');return x}
